@@ -26,6 +26,8 @@ from custom_components.lovelace_codegen import (
     GeneratedDashboard,
     FloorplanCard,
     GridCard,
+    HorizontalStackCard,
+    LightCard,
     NAME,
     Params,
     Renderable,
@@ -610,9 +612,30 @@ def rooms_card(hass: HomeAssistant, config: Config) -> VerticalStackCard:
     return VerticalStackCard(cards=cards)
 
 
+def room_controls_card(config: Config, area: str) -> HorizontalStackCard:
+    """All of an area's lights as one light, beside all of its killswitches as
+    one button.
+
+    The light is the one the `floorplans` setting gives the area. An area
+    without one gets only the killswitch.
+    """
+    settings = config.settings.dashboard
+    plans = settings.floorplans if settings is not None else []
+    lights = [plan.lights[area] for plan in plans if area in plan.lights]
+    cards: list[Renderable] = [LightCard(light, name="All lights") for light in lights]
+    cards.append(
+        ButtonCard(
+            "Disable motion",
+            config.settings.killswitch.default_icon,
+            entity=config.area_killswitch_entity(area).full,
+        )
+    )
+    return HorizontalStackCard(cards)
+
+
 def details_fragments(hass: HomeAssistant, config: Config) -> list[Fragment]:
-    """The cards that lead into the Debug details dashboard, so only offered
-    with it."""
+    """The cards that lead into the Debug details dashboard or need its
+    settings, so only offered with it."""
     return [
         Fragment(
             "rooms",
@@ -629,6 +652,14 @@ def details_fragments(hass: HomeAssistant, config: Config) -> list[Fragment]:
             lambda params: groups_card(config.users_groups),
             description="A tile per group, opening it and its members",
         ),
+        Fragment(
+            "room_controls",
+            lambda params: room_controls_card(config, params["area"]),
+            description="One area's lights and killswitches, each as one control",
+            schema=vol.Schema(
+                {vol.Required("area"): vol.In(list(config.lights_by_area()))}
+            ),
+        ),
     ]
 
 
@@ -639,8 +670,9 @@ class DebugDetailsDashboard(GeneratedDashboard):
       own still leads everywhere;
     - people: the `people` and `groups` tiles, then the presence outputs;
     - killswitches: every killswitch;
-    - a page per room, with each of its light configs' cards, one config after
-      another; per user, with every input to their presence; and per group,
+    - a page per room, with the controls for the whole room (the
+      `room_controls` fragment), then each of its light configs' cards, one
+      config after another; per user, with every input to their presence; and per group,
       with its presence and each member's.
 
     It is rendered the first time it is opened, then cached until Home
@@ -672,12 +704,15 @@ class DebugDetailsDashboard(GeneratedDashboard):
         )
 
     def _room_subview(self, room: Room) -> View:
-        """Each of the room's light configs' cards, one config after another.
+        """The whole room's controls, then each of its light configs' cards, one
+        config after another. "Unassigned" is no area, so it has no controls.
 
         A config's bulbs are listed only if its light is a group: otherwise the
         one bulb is its card's Light already.
         """
         cards: list[Renderable] = []
+        if room.key != UNASSIGNED:
+            cards.append(room_controls_card(self._config, room.key))
         for name in room.lights:
             light = self._config.lights[name]
             cards.append(light_config_card(name, light))

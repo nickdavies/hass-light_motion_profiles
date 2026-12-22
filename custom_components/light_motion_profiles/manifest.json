@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "integration_type": "helper",
   "documentation": "https://github.com/nickdavies/ha-light-motion-profiles",
-  "dependencies": ["lovelace_codegen"],
+  "dependencies": ["group", "lovelace_codegen"],
   "after_dependencies": ["config_bridge"],
   "codeowners": ["@nickdavies"],
   "requirements": [],

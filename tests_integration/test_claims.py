@@ -40,6 +40,7 @@ SIMPLE_ROOM_ENTITIES = [
     SIMPLE_ROOM_AUTOMATION,
 ]
 BEDSIDE_KS = "switch.killswitch_motion_bedside_lamp"
+LIVING_KS = "switch.killswitch_area_living"
 BEDSIDE_ENTITIES = [BEDSIDE_KS, BEDSIDE_OCCUPANCY, BEDSIDE_RULE, BEDSIDE_AUTOMATION]
 MOTION_GROUP = "binary_sensor.motion_sensor_group_simple_room"
 
@@ -116,6 +117,14 @@ async def test_a_motion_group_is_claimed_too(hass: HomeAssistant) -> None:
     )
 
     assert entry(hass, MOTION_GROUP).area_id == "living"
+
+
+async def test_an_areas_killswitch_is_claimed_in_it(hass: HomeAssistant) -> None:
+    ar.async_get(hass).async_create("Living")
+
+    await _boot(hass, {"simple_room": {"area": "living"}})
+
+    assert entry(hass, LIVING_KS).area_id == "living"
 
 
 async def test_ui_changes_are_put_back(hass: HomeAssistant) -> None:

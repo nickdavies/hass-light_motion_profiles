@@ -535,3 +535,23 @@ class Config:
             domain=self.settings.domains.killswitch,
             name=f"killswitch_motion_{self.settings.killswitch.global_name}",
         )
+
+    def lights_by_area(self) -> Dict[str, List[LightGroup]]:
+        """The light configs in each area, both in configured order. Configs
+        with no `area` are left out."""
+        areas: Dict[str, List[LightGroup]] = {}
+        for light in self.lights.values():
+            if light.area is not None:
+                areas.setdefault(light.area, []).append(light)
+        return areas
+
+    def area_killswitch_entity(self, area: str) -> Entity:
+        """The switch for every killswitch in an area.
+
+        Not named `killswitch_motion_*` like those: it holds no state of its
+        own, so anything counting killswitches by name would count it twice.
+        """
+        return Entity(
+            domain=self.settings.domains.killswitch,
+            name=f"killswitch_area_{area}",
+        )

@@ -139,22 +139,31 @@ class UserGroupSettings:
 @dataclass(frozen=True)
 class Floorplan:
     """One floor plan from homelab-data, as its `floorplan_areas_<floor>.yaml`
-    lists it: where the plan is served, and the ids of the areas drawn on it,
-    each an `area-<id>` element to colour and tap."""
+    lists it: where the plan is served, the ids of the areas drawn on it, each
+    an `area-<id>` element to colour and tap, and the light that is every light
+    in an area, for each area that has one."""
 
     name: str
     image: str
     areas: List[str]
+    lights: Mapping[str, str]
 
     FIELD_IMAGE = "image"
     FIELD_AREAS = "areas"
+    FIELD_LIGHT = "light"
 
     @classmethod
     def from_yaml(cls, name: str, data: Mapping[str, Any]) -> "Floorplan":
+        areas = data.get(cls.FIELD_AREAS, {})
         return cls(
             name=name,
             image=data[cls.FIELD_IMAGE],
-            areas=list(data.get(cls.FIELD_AREAS, {})),
+            areas=list(areas),
+            lights={
+                area_id: area[cls.FIELD_LIGHT]
+                for area_id, area in areas.items()
+                if area and cls.FIELD_LIGHT in area
+            },
         )
 
     @classmethod
@@ -162,11 +171,14 @@ class Floorplan:
         # Extra keys, in the file and on each area, are homelab-data's to add.
         # `areas` may be missing: Home Assistant's package merge drops an empty
         # mapping, so a plan with no areas arrives without the key.
+        area = vol.Schema(
+            {vol.Optional(cls.FIELD_LIGHT): cv.entity_id}, extra=vol.ALLOW_EXTRA
+        )
         return vol.Schema(
             {
                 vol.Required(cls.FIELD_IMAGE): cv.string,
                 vol.Optional(cls.FIELD_AREAS, default={}): {
-                    cv.slug: vol.Any(None, dict)
+                    cv.slug: vol.Any(None, area)
                 },
             },
             extra=vol.ALLOW_EXTRA,
