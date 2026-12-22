@@ -1,4 +1,5 @@
-"""Pinning each light config's own entities through the config bridge.
+"""Pinning each light config's own entities, and each area's killswitch,
+through the config bridge.
 
 A light config's own entities (its killswitch, occupancy, rule and automation
 sensors, and its motion group) have unique ids, so they are in the entity
@@ -6,7 +7,7 @@ registry, where the UI can rename them, move them to another area or hide
 them. Each is claimed with the config bridge, which puts it back at every
 boot to what the config says: in the config's `area`, or in no area of its
 own if it has none, and with nothing else changed from the integration's own
-values.
+values. An area's killswitch is claimed the same way, in that area.
 
 The bridge is optional. Without it set up, nothing is claimed and a warning
 says so: the entities work the same, but nothing puts them in their areas or
@@ -42,12 +43,16 @@ def light_config_entities(light: LightGroup) -> list[str]:
 
 
 def claimed_entities(config: Config) -> dict[str, dict[str, Any]]:
-    """Every light config entity, as a config bridge `entities` item."""
-    return {
+    """Every light config entity and area killswitch, as a config bridge
+    `entities` item."""
+    claims: dict[str, dict[str, Any]] = {
         entity: {"area_id": light.area} if light.area is not None else {}
         for light in config.lights.values()
         for entity in light_config_entities(light)
     }
+    for area in config.lights_by_area():
+        claims[config.area_killswitch_entity(area).full] = {"area_id": area}
+    return claims
 
 
 def async_claim_entities(hass: HomeAssistant, config: Config) -> None:

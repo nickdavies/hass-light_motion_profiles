@@ -23,6 +23,7 @@ from .conftest import (
     GROUP_PRESENCE,
     PERSON_USER_A,
     SIMPLE_ROOM_AUTOMATION,
+    SIMPLE_ROOM_KS,
     SIMPLE_ROOM_LIGHT,
     SIMPLE_ROOM_MOTION,
     TEST_CONFIG,
@@ -32,6 +33,7 @@ from .conftest import (
 )
 
 
+BEDSIDE_KS = "switch.killswitch_motion_bedside_lamp"
 SIMPLE_ROOM_BULBS = ("light.simple_room_a", "light.simple_room_b")
 
 
@@ -416,6 +418,7 @@ async def with_shared_room(
 async def test_a_room_is_each_configs_cards_one_after_another(
     with_shared_room: HomeAssistant,
 ) -> None:
+    """After the controls for the whole room."""
     views = await _views(with_shared_room)
     hass = with_shared_room
     rooms = _cards(views["main"])[0]["cards"]
@@ -423,6 +426,7 @@ async def test_a_room_is_each_configs_cards_one_after_another(
     assert rooms[0]["tap_action"]["navigation_path"] == "/debug-details/room-living"
     assert views["room-living"]["title"] == "Living"
     assert _cards(views["room-living"]) == [
+        _render(hass, "room_controls", area="living"),
         _render(hass, "light_config", light="simple_room"),
         _render(hass, "manual_lights", light="simple_room"),
         # bedside_lamp's light is one bulb, its light config card's Light.
@@ -510,17 +514,89 @@ async def test_the_subviews_are_made_of_the_fragments(
         _render(hass, "user", user="user_b"),
     ]
     assert _cards(views["room-living"]) == [
+        _render(hass, "room_controls", area="living"),
         _render(hass, "light_config", light="simple_room"),
         _render(hass, "manual_lights", light="simple_room"),
     ]
 
 
+# --- The controls for a whole room ---
+
+LIVING_KS = "switch.killswitch_area_living"
+
+
+async def test_a_room_with_no_light_of_its_own_has_only_the_killswitch(
+    with_rooms: HomeAssistant,
+) -> None:
+    controls = _render(with_rooms, "room_controls", area="living")
+
+    assert _entity_ids(controls) == [LIVING_KS]
+
+
+async def test_a_rooms_light_is_beside_its_killswitch(
+    with_plan: HomeAssistant,
+) -> None:
+    controls = _cards((await _views(with_plan))["room-living"])[0]
+
+    assert controls["type"] == "horizontal-stack"
+    assert [(c["type"], c["entity"]) for c in controls["cards"]] == [
+        ("light", LIVING_LIGHT),
+        ("button", LIVING_KS),
+    ]
+
+
+async def _switch(hass: HomeAssistant, service: str, entity_id: str) -> None:
+    await hass.services.async_call(
+        "switch", service, {"entity_id": entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_an_areas_killswitch_is_all_of_its_configs_killswitches(
+    with_shared_room: HomeAssistant,
+) -> None:
+    hass = with_shared_room
+
+    def states() -> list[str]:
+        return [
+            hass.states.get(e).state for e in (LIVING_KS, SIMPLE_ROOM_KS, BEDSIDE_KS)
+        ]
+
+    # Never set is off, so the first tap on the dashboard freezes the room.
+    assert states() == ["off", "off", "off"]
+    await _switch(hass, "turn_on", LIVING_KS)
+    assert states() == ["on", "on", "on"]
+
+    # One released: the room isn't frozen, and a tap freezes it again.
+    await _switch(hass, "turn_off", BEDSIDE_KS)
+    assert states() == ["off", "on", "off"]
+    await _switch(hass, "toggle", LIVING_KS)
+    assert states() == ["on", "on", "on"]
+
+    await _switch(hass, "toggle", LIVING_KS)
+    assert states() == ["off", "off", "off"]
+
+
+async def test_an_areas_killswitch_leaves_other_areas_alone(
+    with_rooms: HomeAssistant,
+) -> None:
+    await _switch(with_rooms, "turn_on", LIVING_KS)
+
+    assert with_rooms.states.get(SIMPLE_ROOM_KS).state == "on"
+    assert with_rooms.states.get(BEDSIDE_KS).state == "off"
+
+
 # --- Rooms on a floor plan ---
+
+LIVING_LIGHT = "light.living_all"
 
 # Living and a pantry are on the plan; the bedroom isn't on it.
 PLAN_AREAS = {
     "image": "/local/floorplan/ground.svg",
-    "areas": {"living": {"room": "living"}, "pantry": {"room": "pantry"}},
+    "areas": {
+        "living": {"room": "living", "light": LIVING_LIGHT},
+        "pantry": {"room": "pantry"},
+    },
 }
 
 

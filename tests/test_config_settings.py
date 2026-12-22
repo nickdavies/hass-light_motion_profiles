@@ -71,7 +71,10 @@ class TestUserGroupSettings:
 # homelab-data's area list for a floor, as `!include` reads it.
 MAIN_PLAN = {
     "image": "/local/floorplan/main.svg",
-    "areas": {"kitchen": {"room": "kitchen"}, "pantry": {"room": "pantry"}},
+    "areas": {
+        "kitchen": {"room": "kitchen", "light": "light.kitchen_all"},
+        "pantry": {"room": "pantry"},
+    },
 }
 
 
@@ -84,11 +87,16 @@ class TestDashboardSettings:
         assert DashboardSettings.vol()(None) is None
         assert DashboardSettings.from_yaml(None).floorplans == []
 
-    def test_a_floorplan_is_its_image_and_area_ids(self):
+    def test_a_floorplan_is_its_image_area_ids_and_lights(self):
         data = DashboardSettings.vol()({"floorplans": {"main": MAIN_PLAN}})
         s = DashboardSettings.from_yaml(data)
         assert s.floorplans == [
-            Floorplan("main", "/local/floorplan/main.svg", ["kitchen", "pantry"])
+            Floorplan(
+                "main",
+                "/local/floorplan/main.svg",
+                ["kitchen", "pantry"],
+                {"kitchen": "light.kitchen_all"},
+            )
         ]
 
     def test_floorplans_keep_their_order(self):
@@ -104,7 +112,7 @@ class TestDashboardSettings:
         """Home Assistant's package merge drops an empty `areas: {}`."""
         data = {"floorplans": {"main": {"image": "/local/floorplan/main.svg"}}}
         s = DashboardSettings.from_yaml(DashboardSettings.vol()(data))
-        assert s.floorplans == [Floorplan("main", "/local/floorplan/main.svg", [])]
+        assert s.floorplans == [Floorplan("main", "/local/floorplan/main.svg", [], {})]
 
     @pytest.mark.parametrize(
         "plan",

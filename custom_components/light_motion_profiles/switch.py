@@ -3,6 +3,7 @@ from typing import Mapping, Any
 from homeassistant.const import STATE_ON
 
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.components.group.switch import SwitchGroup
 from homeassistant.components.switch import SwitchEntity, DOMAIN as SWITCH_DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
@@ -42,6 +43,15 @@ async def async_setup_platform(
 
     async_add_entities(killswitches)
 
+    async_add_entities(
+        AreaKillSwitch(
+            config.area_killswitch_entity(area),
+            [light.killswitch_entity for light in lights],
+            icon=killswitch_icon,
+        )
+        for area, lights in config.lights_by_area().items()
+    )
+
 
 class _BasicSwitch(SwitchEntity):
     def turn_on(self, **kwargs: Mapping[Any, Any]) -> None:
@@ -71,6 +81,8 @@ class KillSwitch(_BasicSwitch, RestoreEntity):
         assert entity.domain.value == SWITCH_DOMAIN
         self._attr_name = entity.name
         self._attr_icon = icon
+        # Off until set, not unknown: a tap on an unknown switch turns it off.
+        self._attr_is_on = False
         if unique:
             self._attr_unique_id = entity.name
 
@@ -80,3 +92,20 @@ class KillSwitch(_BasicSwitch, RestoreEntity):
         if not (last_state := await self.async_get_last_state()):
             return
         self._attr_is_on = last_state.state == STATE_ON
+
+
+class AreaKillSwitch(SwitchGroup):
+    """Every killswitch in an area as one switch: on only while all of them
+    are, so turning it on from a mix freezes the rest."""
+
+    def __init__(
+        self, entity: Entity, killswitches: list[Entity], icon: str | None
+    ) -> None:
+        assert entity.domain.value == SWITCH_DOMAIN
+        super().__init__(
+            unique_id=entity.name,
+            name=entity.name,
+            entity_ids=[killswitch.full for killswitch in killswitches],
+            mode=True,
+        )
+        self._attr_icon = icon
